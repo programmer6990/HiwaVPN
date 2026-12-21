@@ -13,6 +13,10 @@ import android.widget.TextView
 import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.DownloadListener
+import android.webkit.CookieManager
+import android.app.DownloadManager
+import android.os.Environment
 import com.wireguard.android.backend.Backend
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
@@ -130,6 +134,22 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = WebViewClient()
+            setDownloadListener(DownloadListener { url, userAgent, _, mimeType, _ ->
+                if (url.startsWith("https://") && url.contains("vpnbook.com")) {
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle("Hiwa WireGuard configuration")
+                        .setDescription("Downloading VPN configuration")
+                        .setMimeType(mimeType ?: "text/plain")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "hiwa-wireguard.conf")
+                        .addRequestHeader("User-Agent", userAgent ?: "HiwaVPN")
+                    CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+                    (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    Toast.makeText(this@MainActivity, "فایل در Downloads ذخیره می‌شود؛ سپس آن را وارد کنید.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "لینک دانلود تأیید نشد", Toast.LENGTH_LONG).show()
+                }
+            })
             loadUrl("https://static.vpnbook.com/freevpn/wireguard-vpn")
         }
         root.addView(back, fullWidth())
