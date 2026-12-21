@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -32,7 +34,9 @@ class MainActivity : Activity() {
     private var config: Config? = null
     private var tunnelUp = false
     private var autoConnectAfterPermission = false
+    @Volatile private var tunnelSessionId = 0
     private val prefs by lazy { getSharedPreferences("hiwa_vpn", MODE_PRIVATE) }
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val vpnRequestCode = 701
     private val importRequestCode = 702
 
@@ -243,6 +247,7 @@ class MainActivity : Activity() {
 
     private fun toggleTunnel() {
         if (tunnelUp) {
+            tunnelSessionId++
             Thread {
                 try {
                     backend.setState(tunnel, Tunnel.State.DOWN, null)
@@ -275,13 +280,50 @@ class MainActivity : Activity() {
         val selected = config ?: return
         status.text = "در حال برقراری تونل..."
         connectButton.isEnabled = false
+        val session = ++tunnelSessionId
         Thread {
             try {
                 backend.setState(tunnel, Tunnel.State.UP, selected)
+                monitorInitialHandshake(session)
             } catch (e: Exception) {
                 runOnUiThread { showError(e) }
             } finally {
                 runOnUiThread { connectButton.isEnabled = true }
+            }
+        }.start()
+    }
+
+    // UP only means the local interface started. Confirm a real peer handshake.
+    private fun monitorInitialHandshake(session: Int) {
+        Thread {
+            try {
+                repeat(9) {
+                    Thread.sleep(5000)
+                    if (session != tunnelSessionId || backend.getState(tunnel) != Tunnel.State.UP) return@Thread
+                    val stats = backend.getStatistics(tunnel)
+                    val hasHandshake = stats.peers().any { peerKey ->
+                        (stats.peer(peerKey)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+                    }
+                    if (hasHandshake) {
+                        runOnUiThread {
+                            if (session == tunnelSessionId && tunnelUp) status.text = "اتصال WireGuard برقرار شد"
+                        }
+                        return@Thread
+                    }
+                }
+                if (session != tunnelSessionId || backend.getState(tunnel) != Tunnel.State.UP) return@Thread
+                backend.setState(tunnel, Tunnel.State.DOWN, null)
+                runOnUiThread {
+                    if (session == tunnelSessionId) {
+                        tunnelUp = false
+                        connectButton.text = "دریافت سرور و اتصال"
+                        status.text = "سرور پاسخ نداد؛ کانفیگ تازه لازم است"
+                        Toast.makeText(this, "از این سرور Handshake دریافت نشد. سرور دیگری انتخاب کنید.", Toast.LENGTH_LONG).show()
+                        openFreeServerGenerator()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { if (session == tunnelSessionId) status.text = "بررسی پاسخ سرور ناموفق بود" }
             }
         }.start()
     }
