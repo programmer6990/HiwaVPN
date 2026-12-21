@@ -11,6 +11,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.wireguard.android.backend.Backend
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
@@ -82,6 +84,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 10, 0, 20)
         }
+        val freeServerButton = Button(this).apply {
+            text = "سرور رایگان داخل Hiwa"
+            setOnClickListener { openFreeServerGenerator() }
+        }
         val importButton = Button(this).apply {
             text = "وارد کردن کانفیگ WireGuard"
             setOnClickListener { openConfigPicker() }
@@ -95,6 +101,7 @@ class MainActivity : Activity() {
         root.addView(subtitle)
         root.addView(explanation)
         root.addView(status)
+        root.addView(freeServerButton, fullWidth())
         root.addView(importButton, fullWidth())
         root.addView(connectButton, fullWidth())
         setContentView(root)
@@ -105,6 +112,31 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { topMargin = 10 }
 
+    private fun openFreeServerGenerator() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(18, 14, 27))
+        }
+        val back = Button(this).apply {
+            text = "بازگشت"
+            setOnClickListener { render() }
+        }
+        val note = TextView(this).apply {
+            text = "تولید کانفیگ WireGuard رایگان توسط VPNBook. پس از دریافت فایل، آن را در Hiwa وارد کنید. اعتبار کانفیگ طبق اعلام سرویس ۷ روز است."
+            setTextColor(Color.WHITE)
+            setPadding(16, 12, 16, 12)
+        }
+        val web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            loadUrl("https://static.vpnbook.com/freevpn/wireguard-vpn")
+        }
+        root.addView(back, fullWidth())
+        root.addView(note, fullWidth())
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
     private fun openConfigPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
