@@ -32,11 +32,11 @@ class MainActivity : Activity() {
             runOnUiThread {
                 tunnelUp = newState == Tunnel.State.UP
                 status.text = when (newState) {
-                    Tunnel.State.UP -> "متصل با کانفیگ واردشده"
+                    Tunnel.State.UP -> "تونل WireGuard فعال است"
                     Tunnel.State.DOWN -> "قطع شده"
                     else -> "در حال اتصال..."
                 }
-                connectButton.text = if (tunnelUp) "قطع اتصال" else "اتصال با کانفیگ"
+                connectButton.text = if (tunnelUp) "قطع اتصال" else "اتصال"
             }
         }
     }
@@ -62,36 +62,32 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "حریم خصوصی با WireGuard"
+            text = "اتصال مستقل با WireGuard"
             textSize = 16f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 24)
         }
         val explanation = TextView(this).apply {
-            text = "برای استفاده رایگان بدون فایل کانفیگ، سرویس معتبر باید تونل و سرور را خودش مدیریت کند. Hiwa VPN هنوز اتصال مستقیم به حساب یا سرورهای Proton ندارد."
+            text = "Hiwa VPN از تونل داخلی WireGuard استفاده می‌کند و هیچ برنامه VPN دیگری را باز نمی‌کند. سرور رایگان معتبر هنوز به این نسخه متصل نشده است؛ فعلاً برای آزمایش تونل باید کانفیگ معتبر وارد شود."
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 18)
         }
         status = TextView(this).apply {
-            text = "برای اتصال با WireGuard، فایل کانفیگ خود را وارد کنید."
+            text = "برای شروع، کانفیگ معتبر WireGuard را وارد کنید."
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 10, 0, 20)
-        }
-        val providerButton = Button(this).apply {
-            text = "باز کردن Proton VPN رسمی"
-            setOnClickListener { openOfficialProvider() }
         }
         val importButton = Button(this).apply {
             text = "وارد کردن کانفیگ WireGuard"
             setOnClickListener { openConfigPicker() }
         }
         connectButton = Button(this).apply {
-            text = "اتصال با کانفیگ"
+            text = "اتصال"
             isEnabled = false
             setOnClickListener { toggleTunnel() }
         }
@@ -99,7 +95,6 @@ class MainActivity : Activity() {
         root.addView(subtitle)
         root.addView(explanation)
         root.addView(status)
-        root.addView(providerButton, fullWidth())
         root.addView(importButton, fullWidth())
         root.addView(connectButton, fullWidth())
         setContentView(root)
@@ -109,17 +104,6 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply { topMargin = 10 }
-
-    private fun openOfficialProvider() {
-        val packageName = "ch.protonvpn.android"
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        if (launchIntent != null) {
-            startActivity(launchIntent)
-        } else {
-            startActivity(Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://play.google.com/store/apps/details?id=ch.protonvpn.android")))
-        }
-    }
 
     private fun openConfigPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -167,7 +151,7 @@ class MainActivity : Activity() {
         }
         val selected = config
         if (selected == null) {
-            Toast.makeText(this, "ابتدا کانفیگ WireGuard را وارد کنید", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "هنوز سرور آماده‌ای برای اتصال وجود ندارد", Toast.LENGTH_LONG).show()
             return
         }
         val intent = GoBackend.VpnService.prepare(this)
@@ -191,7 +175,7 @@ class MainActivity : Activity() {
 
     private fun showError(error: Exception) {
         status.text = "اتصال ناموفق بود"
-        connectButton.text = "اتصال با کانفیگ"
+        connectButton.text = "اتصال"
         connectButton.isEnabled = config != null
         Toast.makeText(this, "خطای WireGuard: ${error.message}", Toast.LENGTH_LONG).show()
     }
