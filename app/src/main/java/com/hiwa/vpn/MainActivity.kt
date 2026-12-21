@@ -75,7 +75,7 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 24)
         }
         val explanation = TextView(this).apply {
-            text = "Hiwa VPN از تونل داخلی WireGuard استفاده می‌کند و هیچ برنامه VPN دیگری را باز نمی‌کند. سرور رایگان معتبر هنوز به این نسخه متصل نشده است؛ فعلاً برای آزمایش تونل باید کانفیگ معتبر وارد شود."
+            text = "Hiwa VPN از تونل داخلی WireGuard استفاده می‌کند. از بخش سرور رایگان می‌توانید کانفیگ VPNBook را داخل همین برنامه دریافت و سپس وارد کنید."
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
