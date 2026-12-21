@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private var config: Config? = null
     private var tunnelUp = false
     private var autoConnectAfterPermission = false
+    private val prefs by lazy { getSharedPreferences("hiwa_vpn", MODE_PRIVATE) }
     private val vpnRequestCode = 701
     private val importRequestCode = 702
 
@@ -190,6 +191,7 @@ class MainActivity : Activity() {
                 val parsed = Config.parse(ByteArrayInputStream(bytes))
                 runOnUiThread {
                     config = parsed
+                    prefs.edit().putLong("config_created_at", System.currentTimeMillis()).apply()
                     status.text = "کانفیگ دریافت شد؛ در حال اتصال..."
                     requestVpnPermissionAndConnect()
                 }
@@ -221,6 +223,7 @@ class MainActivity : Activity() {
                 val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalArgumentException("فایل خوانده نشد")
                 config = Config.parse(ByteArrayInputStream(raw))
+                prefs.edit().putLong("config_created_at", System.currentTimeMillis()).apply()
                 connectButton.isEnabled = true
                 status.text = "کانفیگ معتبر بارگذاری شد"
                 Toast.makeText(this, "کانفیگ آماده اتصال است", Toast.LENGTH_SHORT).show()
@@ -255,6 +258,13 @@ class MainActivity : Activity() {
     }
 
     private fun requestVpnPermissionAndConnect() {
+        val createdAt = prefs.getLong("config_created_at", 0L)
+        if (createdAt > 0L && System.currentTimeMillis() - createdAt >= 604800000L) {
+            config = null
+            status.text = "کانفیگ منقضی شده؛ کانفیگ تازه دریافت کنید."
+            openFreeServerGenerator()
+            return
+        }
         autoConnectAfterPermission = true
         val intent = GoBackend.VpnService.prepare(this)
         if (intent != null) startActivityForResult(intent, vpnRequestCode) else startTunnel()
