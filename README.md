@@ -1,19 +1,17 @@
 # Hiwa VPN
 
-A standalone Android VPN client built around the official WireGuard tunnel library.
+Standalone Android VPN client using the official WireGuard tunnel library.
 
-## Current functionality
-- Persian purple/black Android interface.
-- WireGuard tunnel runs inside Hiwa VPN; it does not open another VPN app.
-- Import a WireGuard configuration and start or stop the tunnel from Hiwa.
+## Features
+- Persian purple/black interface.
+- WireGuard tunnel runs inside Hiwa VPN.
+- In-app access to VPNBook's free WireGuard configuration generator; generated configuration can be downloaded to Android Downloads and imported into Hiwa.
+- Manual WireGuard configuration import and tunnel start/stop.
 
-## Important limitations
-- Hiwa VPN does **not** yet operate or include its own free VPN servers.
-- Automatic discovery and selection of trusted free servers is not available yet.
-- Until an authorized VPN provider integration or project-operated servers are available, a valid WireGuard configuration is required to establish a connection.
-- Public, randomly collected VPN configurations are not treated as safe server options. An unknown VPN operator may observe or manipulate unencrypted traffic.
-
-A genuine one-tap free VPN requires real server infrastructure and permission to use it. The app must not report a connection when no real server is configured.
+## Limitations and privacy
+- VPNBook is an independent third-party provider, not operated by this project. Its published generator says configurations expire after 7 days and are limited to one device at a time.
+- The provider operates the VPN exit server and can observe traffic metadata and unencrypted traffic. Use HTTPS for sensitive services and do not assume a third-party free server is equivalent to a personally operated server.
+- Hiwa does not yet automatically discover and test multiple providers or silently select a server. The in-app generator is a practical free-server route, but generating and importing a configuration still requires user interaction.
 
 ## Build
-The GitHub Actions workflow builds a debug APK on pushes to `main`. Download the `HiwaVPN-debug` artifact from a successful workflow run. This is a debug build, not a Play Store release.
+GitHub Actions builds a debug APK on pushes to `main`. Download the `HiwaVPN-debug` artifact from a successful workflow run. This is a debug build, not a Play Store release.
