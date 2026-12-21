@@ -22,6 +22,8 @@ import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private lateinit var backend: Backend
@@ -29,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private var config: Config? = null
     private var tunnelUp = false
+    private var autoConnectAfterPermission = false
     private val vpnRequestCode = 701
     private val importRequestCode = 702
 
@@ -75,7 +78,7 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 24)
         }
         val explanation = TextView(this).apply {
-            text = "Hiwa VPN از تونل داخلی WireGuard استفاده می‌کند. از بخش سرور رایگان می‌توانید کانفیگ VPNBook را داخل همین برنامه دریافت و سپس وارد کنید."
+            text = "با زدن اتصال، کانفیگ رایگان دریافت و به‌صورت خودکار وارد می‌شود. ممکن است تأیید امنیتی VPNBook لازم باشد."
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -89,7 +92,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 20)
         }
         val freeServerButton = Button(this).apply {
-            text = "سرور رایگان داخل Hiwa"
+            text = "دریافت سرور رایگان"
             setOnClickListener { openFreeServerGenerator() }
         }
         val importButton = Button(this).apply {
@@ -97,9 +100,9 @@ class MainActivity : Activity() {
             setOnClickListener { openConfigPicker() }
         }
         connectButton = Button(this).apply {
-            text = "اتصال"
-            isEnabled = false
-            setOnClickListener { toggleTunnel() }
+            text = "دریافت سرور و اتصال"
+            isEnabled = true
+            setOnClickListener { if (config == null && !tunnelUp) openFreeServerGenerator() else toggleTunnel() }
         }
         root.addView(title)
         root.addView(subtitle)
@@ -126,7 +129,7 @@ class MainActivity : Activity() {
             setOnClickListener { render() }
         }
         val note = TextView(this).apply {
-            text = "تولید کانفیگ WireGuard رایگان توسط VPNBook. پس از دریافت فایل، آن را در Hiwa وارد کنید. اعتبار کانفیگ طبق اعلام سرویس ۷ روز است."
+            text = "سرور را انتخاب کنید، شرایط را بپذیرید و بررسی امنیتی سرویس را کامل کنید. پس از Generate، کانفیگ خودکار دریافت و متصل می‌شود."
             setTextColor(Color.WHITE)
             setPadding(16, 12, 16, 12)
         }
@@ -134,29 +137,73 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = WebViewClient()
-            setDownloadListener(DownloadListener { url, userAgent, _, mimeType, _ ->
-                if (url.startsWith("https://") && url.contains("vpnbook.com")) {
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle("Hiwa WireGuard configuration")
-                        .setDescription("Downloading VPN configuration")
-                        .setMimeType(mimeType ?: "text/plain")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "hiwa-wireguard.conf")
-                        .addRequestHeader("User-Agent", userAgent ?: "HiwaVPN")
-                    CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
-                    (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                    Toast.makeText(this@MainActivity, "فایل در Downloads ذخیره می‌شود؛ سپس آن را وارد کنید.", Toast.LENGTH_LONG).show()
+            setDownloadListener(DownloadListener { url, userAgent, _, _, _ ->
+                val host = Uri.parse(url).host?.lowercase() ?: ""
+                if (url.startsWith("https://") && (host == "vpnbook.com" || host.endsWith(".vpnbook.com"))) {
+                    note.text = "در حال دریافت کانفیگ..."
+                    fetchAndConnectConfig(url, userAgent ?: "HiwaVPN")
                 } else {
-                    Toast.makeText(this@MainActivity, "لینک دانلود تأیید نشد", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "لینک دانلود ناشناس رد شد", Toast.LENGTH_LONG).show()
                 }
             })
-            loadUrl("https://static.vpnbook.com/freevpn/wireguard-vpn")
+            loadUrl("https://www.vpnbook.com/freevpn/wireguard-vpn")
         }
         root.addView(back, fullWidth())
         root.addView(note, fullWidth())
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
+
+    private fun fetchAndConnectConfig(downloadUrl: String, userAgent: String) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", userAgent)
+                    setRequestProperty("Accept", "text/plain, application/octet-stream, */*")
+                    android.webkit.CookieManager.getInstance().getCookie(downloadUrl)?.let {
+                        setRequestProperty("Cookie", it)
+                    }
+                }
+                connection.connect()
+                val host = URL(connection.url.toString()).host.lowercase()
+                if (host != "vpnbook.com" && !host.endsWith(".vpnbook.com"))
+                    throw IllegalArgumentException("دامنه دانلود معتبر نیست")
+                if (connection.responseCode !in 200..299)
+                    throw IllegalStateException("خطای HTTP ${connection.responseCode}")
+                val bytes = connection.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > 131072) throw IllegalArgumentException("حجم فایل غیرعادی است")
+                        out.write(buffer, 0, n)
+                    }
+                    out.toByteArray()
+                }
+                val parsed = Config.parse(ByteArrayInputStream(bytes))
+                runOnUiThread {
+                    config = parsed
+                    status.text = "کانفیگ دریافت شد؛ در حال اتصال..."
+                    requestVpnPermissionAndConnect()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "دریافت کانفیگ ناموفق بود"
+                    Toast.makeText(this, "خطا: ${e.message ?: "پاسخ نامعتبر"}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
     private fun openConfigPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -184,8 +231,9 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "فایل WireGuard معتبر نیست: ${e.message}", Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == vpnRequestCode && resultCode == RESULT_OK) {
-            startTunnel()
+            if (autoConnectAfterPermission) startTunnel()
         } else if (requestCode == vpnRequestCode) {
+            autoConnectAfterPermission = false
             Toast.makeText(this, "مجوز VPN داده نشد", Toast.LENGTH_LONG).show()
         }
     }
@@ -202,15 +250,18 @@ class MainActivity : Activity() {
             return
         }
         val selected = config
-        if (selected == null) {
-            Toast.makeText(this, "هنوز سرور آماده‌ای برای اتصال وجود ندارد", Toast.LENGTH_LONG).show()
-            return
-        }
+        if (selected == null) { openFreeServerGenerator(); return }
+        requestVpnPermissionAndConnect()
+    }
+
+    private fun requestVpnPermissionAndConnect() {
+        autoConnectAfterPermission = true
         val intent = GoBackend.VpnService.prepare(this)
         if (intent != null) startActivityForResult(intent, vpnRequestCode) else startTunnel()
     }
 
     private fun startTunnel() {
+        autoConnectAfterPermission = false
         val selected = config ?: return
         status.text = "در حال برقراری تونل..."
         connectButton.isEnabled = false
