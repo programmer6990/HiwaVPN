@@ -1,6 +1,7 @@
 package com.hiwa.vpn
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -9,20 +10,49 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.wireguard.android.backend.Backend
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.io.ByteArrayInputStream
 
 class MainActivity : Activity() {
+    private lateinit var backend: Backend
+    private lateinit var status: TextView
+    private lateinit var connectButton: Button
+    private var config: Config? = null
+    private var tunnelUp = false
+    private val vpnRequestCode = 701
+    private val importRequestCode = 702
+
+    private val tunnel = object : Tunnel {
+        override fun getName(): String = "HiwaVPN"
+        override fun onStateChange(newState: Tunnel.State) {
+            runOnUiThread {
+                tunnelUp = newState == Tunnel.State.UP
+                status.text = when (newState) {
+                    Tunnel.State.UP -> "متصل"
+                    Tunnel.State.DOWN -> "قطع شده"
+                    else -> "در حال اتصال..."
+                }
+                connectButton.text = if (tunnelUp) "قطع اتصال" else "اتصال"
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        backend = GoBackend(this)
+        render()
+    }
 
-        val background = Color.rgb(18, 14, 27)
-        val purple = Color.rgb(174, 116, 255)
+    private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(32, 40, 32, 40)
-            setBackgroundColor(background)
+            setBackgroundColor(Color.rgb(18, 14, 27))
         }
-
         val title = TextView(this).apply {
             text = "HIWA VPN"
             textSize = 30f
@@ -31,39 +61,111 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "اتصال امن، ساده و هوشمند"
+            text = "اتصال امن با WireGuard"
             textSize = 16f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 36)
+            setPadding(0, 12, 0, 32)
         }
-        val status = TextView(this).apply {
-            text = "هنوز به سروری متصل نیستید"
+        status = TextView(this).apply {
+            text = "ابتدا فایل کانفیگ WireGuard را وارد کنید"
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 28)
+            setPadding(0, 12, 0, 24)
         }
-        val connect = Button(this).apply {
-            text = "اتصال هوشمند"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(purple)
-            setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    "موتور WireGuard و منبع سرور هنوز باید پیکربندی شوند.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        val importButton = Button(this).apply {
+            text = "وارد کردن کانفیگ (.conf)"
+            setOnClickListener { openConfigPicker() }
+        }
+        connectButton = Button(this).apply {
+            text = "اتصال"
+            isEnabled = false
+            setOnClickListener { toggleTunnel() }
         }
         root.addView(title)
         root.addView(subtitle)
         root.addView(status)
-        root.addView(connect, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(importButton, fullWidth())
+        root.addView(connectButton, fullWidth())
         setContentView(root)
+    }
+
+    private fun fullWidth() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = 12 }
+
+    private fun openConfigPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, importRequestCode)
+    }
+
+    @Deprecated("Legacy activity result API retained for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == importRequestCode && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalArgumentException("فایل خوانده نشد")
+                config = Config.parse(ByteArrayInputStream(raw))
+                connectButton.isEnabled = true
+                status.text = "کانفیگ معتبر بارگذاری شد"
+                Toast.makeText(this, "کانفیگ آماده اتصال است", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                config = null
+                connectButton.isEnabled = false
+                status.text = "کانفیگ نامعتبر است"
+                Toast.makeText(this, "فایل WireGuard معتبر نیست: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        } else if (requestCode == vpnRequestCode) {
+            if (resultCode == RESULT_OK) startTunnel()
+            else Toast.makeText(this, "مجوز VPN داده نشد", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun toggleTunnel() {
+        if (tunnelUp) {
+            Thread {
+                try {
+                    backend.setState(tunnel, Tunnel.State.DOWN, null)
+                } catch (e: Exception) {
+                    runOnUiThread { showError(e) }
+                }
+            }.start()
+            return
+        }
+        if (config == null) {
+            Toast.makeText(this, "ابتدا کانفیگ WireGuard را وارد کنید", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = GoBackend.VpnService.prepare(this)
+        if (intent != null) startActivityForResult(intent, vpnRequestCode) else startTunnel()
+    }
+
+    private fun startTunnel() {
+        val selected = config ?: return
+        status.text = "در حال برقراری تونل..."
+        connectButton.isEnabled = false
+        Thread {
+            try {
+                backend.setState(tunnel, Tunnel.State.UP, selected)
+            } catch (e: Exception) {
+                runOnUiThread { showError(e) }
+            } finally {
+                runOnUiThread { connectButton.isEnabled = true }
+            }
+        }.start()
+    }
+
+    private fun showError(error: Exception) {
+        status.text = "اتصال ناموفق بود"
+        connectButton.text = "اتصال"
+        connectButton.isEnabled = config != null
+        Toast.makeText(this, "خطای WireGuard: ${error.message}", Toast.LENGTH_LONG).show()
     }
 }
