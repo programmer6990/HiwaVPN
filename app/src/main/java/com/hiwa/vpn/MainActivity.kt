@@ -130,7 +130,7 @@ class MainActivity : Activity() {
             ).apply { cornerRadius = 28f; setStroke(1, Color.rgb(20, 91, 157)) }
         }
         mapPanel.addView(label("🌐", 94f, Color.WHITE))
-        val power = Button(this).apply {
+        connectButton = Button(this).apply {
             text = "⏻\nاتصال"
             isAllCaps = false
             textSize = 21f
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
             ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(5, Color.rgb(56, 180, 235)) }
             setOnClickListener { if (config == null && !tunnelUp) openFreeServerGenerator() else toggleTunnel() }
         }
-        mapPanel.addView(power, LinearLayout.LayoutParams(164, 164).apply { topMargin = (-8) })
+        mapPanel.addView(connectButton, LinearLayout.LayoutParams(164, 164).apply { topMargin = (-8) })
         root.addView(mapPanel, LinearLayout.LayoutParams(-1, 290).apply { bottomMargin = 16 })
 
         val state = label(if (tunnelUp) "🟢  متصل" else "🟢  آماده برای اتصال", 16f, Color.WHITE)
