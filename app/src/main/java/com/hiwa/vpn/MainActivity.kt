@@ -8,6 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
 import java.util.Locale
 import android.view.Gravity
 import android.widget.Button
@@ -115,8 +119,7 @@ class MainActivity : Activity() {
         }
         val menu = label("☰", 28f, Color.WHITE, true)
         header.addView(menu, LinearLayout.LayoutParams(48, 54))
-        val logo = label("⬡", 48f, cyan, true)
-        header.addView(logo, LinearLayout.LayoutParams(54, 58))
+        header.addView(ShieldLogoView(), LinearLayout.LayoutParams(54, 58))
         val nameCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val name = TextView(this).apply {
             text = "Hiwa VPN"; textSize = 25f; setTextColor(Color.WHITE)
@@ -142,7 +145,7 @@ class MainActivity : Activity() {
                 intArrayOf(Color.rgb(4, 39, 79), Color.rgb(7, 22, 54), Color.rgb(10, 13, 40))
             ).apply { cornerRadius = 28f; setStroke(1, Color.rgb(20, 91, 157)) }
         }
-        mapPanel.addView(label("🌐", 94f, Color.WHITE))
+        mapPanel.addView(WorldMapView(), LinearLayout.LayoutParams(-1, 112))
         connectButton = Button(this).apply {
             text = "⏻\nاتصال"
             isAllCaps = false
@@ -514,6 +517,60 @@ class MainActivity : Activity() {
     private fun rate(bytes: Long): String {
         val kb = bytes / 1024.0
         return if (kb >= 1024) String.format(Locale.US, "%.2f MB/s", kb / 1024.0) else String.format(Locale.US, "%.1f KB/s", kb)
+    }
+
+    private inner class ShieldLogoView : View(this@MainActivity) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val shield = Path().apply {
+                moveTo(w * .5f, h * .04f)
+                lineTo(w * .94f, h * .20f)
+                lineTo(w * .88f, h * .65f)
+                lineTo(w * .5f, h * .96f)
+                lineTo(w * .12f, h * .65f)
+                lineTo(w * .06f, h * .20f)
+                close()
+            }
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 5f
+            p.shader = android.graphics.LinearGradient(0f, 0f, w, h, Color.CYAN, Color.BLUE, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawPath(shield, p)
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = Color.WHITE
+            p.textSize = h * .65f
+            p.typeface = Typeface.DEFAULT_BOLD
+            p.textAlign = Paint.Align.CENTER
+            canvas.drawText("H", w * .5f, h * .69f, p)
+        }
+    }
+
+    private inner class WorldMapView : View(this@MainActivity) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            p.color = Color.rgb(9, 72, 128)
+            val continent = Path().apply {
+                moveTo(w*.02f,h*.34f); lineTo(w*.10f,h*.16f); lineTo(w*.24f,h*.10f)
+                lineTo(w*.32f,h*.24f); lineTo(w*.25f,h*.42f); lineTo(w*.16f,h*.53f)
+                lineTo(w*.10f,h*.48f); close()
+                moveTo(w*.25f,h*.52f); lineTo(w*.35f,h*.54f); lineTo(w*.39f,h*.72f)
+                lineTo(w*.31f,h*.98f); lineTo(w*.25f,h*.77f); close()
+                moveTo(w*.48f,h*.28f); lineTo(w*.62f,h*.18f); lineTo(w*.75f,h*.25f)
+                lineTo(w*.94f,h*.34f); lineTo(w*.86f,h*.50f); lineTo(w*.73f,h*.48f)
+                lineTo(w*.64f,h*.58f); lineTo(w*.55f,h*.47f); close()
+                moveTo(w*.57f,h*.58f); lineTo(w*.66f,h*.59f); lineTo(w*.68f,h*.82f)
+                lineTo(w*.61f,h*.96f); close()
+            }
+            canvas.drawPath(continent,p)
+            val pts = listOf(.12f to .42f,.28f to .30f,.49f to .40f,.72f to .35f,.88f to .48f)
+            p.color = Color.rgb(0,205,255); p.strokeWidth = 2f
+            for (i in 0 until pts.size-1) canvas.drawLine(pts[i].first*w,pts[i].second*h,pts[i+1].first*w,pts[i+1].second*h,p)
+            pts.forEach { (x,y) -> canvas.drawCircle(x*w,y*h,3.5f,p) }
+        }
     }
 
 }
