@@ -64,58 +64,141 @@ class MainActivity : Activity() {
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 40, 32, 40)
-            setBackgroundColor(Color.rgb(18, 14, 27))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24, 28, 24, 28)
+            setBackgroundColor(Color.rgb(13, 10, 23))
         }
-        val title = TextView(this).apply {
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 30)
+        }
+        val brandMark = TextView(this).apply {
+            text = "◈"
+            textSize = 34f
+            setTextColor(Color.rgb(177, 112, 255))
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val brand = TextView(this).apply {
             text = "HIWA VPN"
-            textSize = 30f
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(12, 0, 0, 0)
+        }
+        header.addView(brandMark)
+        header.addView(brand)
+        root.addView(header)
+
+        val hero = TextView(this).apply {
+            text = "اتصال امن، ساده و مستقل"
+            textSize = 22f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 8)
         }
+        root.addView(hero)
+
         val subtitle = TextView(this).apply {
-            text = "اتصال مستقل با WireGuard"
-            textSize = 16f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
-        }
-        val explanation = TextView(this).apply {
-            text = "با زدن اتصال، کانفیگ رایگان دریافت و به‌صورت خودکار وارد می‌شود. ممکن است تأیید امنیتی VPNBook لازم باشد."
+            text = "قدرت‌گرفته از WireGuard"
             textSize = 14f
-            setTextColor(Color.LTGRAY)
+            setTextColor(Color.rgb(174, 164, 193))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 18)
+            setPadding(0, 0, 0, 28)
+        }
+        root.addView(subtitle)
+
+        val statusPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(18, 20, 18, 20)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(30, 23, 46))
+                cornerRadius = 24f
+                setStroke(1, Color.rgb(76, 55, 108))
+            }
+        }
+        val statusTitle = TextView(this).apply {
+            text = "وضعیت اتصال"
+            textSize = 13f
+            setTextColor(Color.rgb(177, 160, 204))
+            gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            text = "برای شروع، کانفیگ معتبر WireGuard را وارد کنید."
-            textSize = 15f
+            text = if (config == null) "آماده اتصال" else "کانفیگ آماده است"
+            textSize = 18f
             setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 20)
+            setPadding(0, 8, 0, 4)
         }
-        val freeServerButton = Button(this).apply {
-            text = "دریافت سرور رایگان"
-            setOnClickListener { openFreeServerGenerator() }
+        val serverInfo = TextView(this).apply {
+            text = if (config == null) "هنوز سروری انتخاب نشده" else "کانفیگ WireGuard بارگذاری شده"
+            textSize = 12f
+            setTextColor(Color.rgb(174, 164, 193))
+            gravity = Gravity.CENTER
         }
-        val importButton = Button(this).apply {
-            text = "وارد کردن کانفیگ WireGuard"
-            setOnClickListener { openConfigPicker() }
-        }
+        statusPanel.addView(statusTitle)
+        statusPanel.addView(status)
+        statusPanel.addView(serverInfo)
+        root.addView(statusPanel, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = 28
+        })
+
         connectButton = Button(this).apply {
-            text = "دریافت سرور و اتصال"
-            isEnabled = true
+            text = if (tunnelUp) "قطع اتصال" else if (config == null) "انتخاب سرور و اتصال" else "اتصال به VPN"
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(133, 72, 220), Color.rgb(91, 55, 174))
+            ).apply { cornerRadius = 22f }
+            setPadding(12, 18, 12, 18)
             setOnClickListener { if (config == null && !tunnelUp) openFreeServerGenerator() else toggleTunnel() }
         }
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(explanation)
-        root.addView(status)
-        root.addView(freeServerButton, fullWidth())
-        root.addView(importButton, fullWidth())
-        root.addView(connectButton, fullWidth())
+        root.addView(connectButton, LinearLayout.LayoutParams(-1, 62).apply {
+            bottomMargin = 14
+        })
+
+        val freeServerButton = Button(this).apply {
+            text = "دریافت سرور رایگان"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(42, 34, 59))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(83, 65, 111))
+            }
+            setOnClickListener { openFreeServerGenerator() }
+        }
+        root.addView(freeServerButton, LinearLayout.LayoutParams(-1, 54).apply {
+            bottomMargin = 10
+        })
+
+        val importButton = Button(this).apply {
+            text = "وارد کردن فایل کانفیگ"
+            isAllCaps = false
+            setTextColor(Color.rgb(218, 205, 239))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(83, 65, 111))
+            }
+            setOnClickListener { openConfigPicker() }
+        }
+        root.addView(importButton, LinearLayout.LayoutParams(-1, 54))
+
+        val footer = TextView(this).apply {
+            text = "اتصال داخلی WireGuard  •  Hiwa VPN"
+            textSize = 11f
+            setTextColor(Color.rgb(119, 108, 139))
+            gravity = Gravity.CENTER
+            setPadding(0, 30, 0, 0)
+        }
+        root.addView(footer)
         setContentView(root)
     }
 
