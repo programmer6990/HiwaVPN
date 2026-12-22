@@ -208,9 +208,17 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); background = rounded(panel, Color.rgb(38, 60, 104), 18f)
             setOnClickListener {
                 try {
-                    val bytes = openFileInput("hiwa-wireguard.conf").use { it.readBytes() }
-                    openFileOutput("hiwa-favorite.conf", MODE_PRIVATE).use { it.write(bytes) }
-                    Toast.makeText(this@MainActivity, "کانفیگ فعلی ذخیره شد؛ برای اتصال دکمه اصلی را بزنید", Toast.LENGTH_LONG).show()
+                    val favoriteFile = getFileStreamPath("hiwa-favorite.conf")
+                    if (favoriteFile.exists()) {
+                        val bytes = openFileInput("hiwa-favorite.conf").use { it.readBytes() }
+                        config = Config.parse(ByteArrayInputStream(bytes))
+                        status.text = "سرور محبوب بارگذاری شد؛ آماده اتصال"
+                        Toast.makeText(this@MainActivity, "سرور محبوب انتخاب شد", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val bytes = openFileInput("hiwa-wireguard.conf").use { it.readBytes() }
+                        openFileOutput("hiwa-favorite.conf", MODE_PRIVATE).use { it.write(bytes) }
+                        Toast.makeText(this@MainActivity, "سرور فعلی به علاقه‌مندی‌ها اضافه شد", Toast.LENGTH_SHORT).show()
+                    }
                 } catch (_: Exception) {
                     Toast.makeText(this@MainActivity, "ابتدا کانفیگ معتبر وارد کنید", Toast.LENGTH_SHORT).show()
                 }
