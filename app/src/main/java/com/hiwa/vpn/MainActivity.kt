@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
+import java.util.Locale
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -31,6 +32,13 @@ class MainActivity : Activity() {
     private lateinit var backend: Backend
     private lateinit var status: TextView
     private lateinit var connectButton: Button
+    private lateinit var downloadStat: TextView
+    private lateinit var uploadStat: TextView
+    private lateinit var totalStat: TextView
+    private var lastRx = 0L
+    private var lastTx = 0L
+    private val statsHandler = Handler(Looper.getMainLooper())
+    private val statsTick = object : Runnable { override fun run() { updateTrafficStats(); statsHandler.postDelayed(this, 1000) } }
     private var config: Config? = null
     private var tunnelUp = false
     private var autoConnectAfterPermission = false
@@ -58,7 +66,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         backend = GoBackend(this)
+        restoreSavedConfig()
         render()
+        statsHandler.post(statsTick)
+        if (prefs.getBoolean("auto_connect", false) && config != null) {
+            mainHandler.postDelayed({ if (!tunnelUp) requestVpnPermissionAndConnect() }, 450)
+        }
     }
 
     private fun render() {
@@ -155,14 +168,18 @@ class MainActivity : Activity() {
         root.addView(status, LinearLayout.LayoutParams(-1, 34))
 
         val stats = cardRow()
-        val statItems = listOf("⬇\n0.0 KB/s\nدانلود", "⬆\n0.0 KB/s\nآپلود", "▤\n0.00 MB\nمصرف کل")
-        statItems.forEachIndexed { index, value ->
-            val item = label(value, 14f, if (index == 1) Color.rgb(160, 103, 255) else Color.WHITE, true)
-            stats.addView(item, LinearLayout.LayoutParams(0, 86, 1f))
-            if (index < 2) {
-                val line = android.view.View(this).apply { setBackgroundColor(Color.rgb(54, 77, 120)) }
-                stats.addView(line, LinearLayout.LayoutParams(1, 54))
-            }
+        fun statColumn(caption: String): LinearLayout {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            col.addView(label(if (caption == "دانلود") "⬇" else if (caption == "آپلود") "⬆" else "▤", 22f, cyan, true))
+            val value = label(if (caption == "مصرف کل") "0.00 MB" else "0.0 KB/s", 14f, Color.WHITE, true)
+            col.addView(value)
+            col.addView(label(caption, 12f, Color.rgb(174, 190, 220)))
+            if (caption == "دانلود") downloadStat = value else if (caption == "آپلود") uploadStat = value else totalStat = value
+            return col
+        }
+        listOf("دانلود", "آپلود", "مصرف کل").forEachIndexed { index, caption ->
+            stats.addView(statColumn(caption), LinearLayout.LayoutParams(0, 86, 1f))
+            if (index < 2) stats.addView(android.view.View(this).apply { setBackgroundColor(Color.rgb(54, 77, 120)) }, LinearLayout.LayoutParams(1, 54))
         }
         root.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 })
 
@@ -344,6 +361,7 @@ class MainActivity : Activity() {
                 val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalArgumentException("فایل خوانده نشد")
                 config = Config.parse(ByteArrayInputStream(raw))
+                persistConfig(raw)
                 prefs.edit().putLong("config_created_at", System.currentTimeMillis()).apply()
                 connectButton.isEnabled = true
                 status.text = "کانفیگ معتبر بارگذاری شد"
@@ -451,4 +469,38 @@ class MainActivity : Activity() {
         connectButton.isEnabled = config != null
         Toast.makeText(this, "خطای WireGuard: ${error.message}", Toast.LENGTH_LONG).show()
     }
+    private fun persistConfig(bytes: ByteArray) {
+        openFileOutput("hiwa-wireguard.conf", MODE_PRIVATE).use { it.write(bytes) }
+    }
+    private fun restoreSavedConfig() {
+        try {
+            val bytes = openFileInput("hiwa-wireguard.conf").use { it.readBytes() }
+            config = Config.parse(ByteArrayInputStream(bytes))
+        } catch (_: Exception) { config = null }
+    }
+    private fun updateTrafficStats() {
+        if (!::downloadStat.isInitialized || !tunnelUp) return
+        Thread {
+            try {
+                val stats = backend.getStatistics(tunnel)
+                val rx = stats.totalRx()
+                val tx = stats.totalTx()
+                val down = if (lastRx == 0L) 0L else (rx - lastRx).coerceAtLeast(0)
+                val up = if (lastTx == 0L) 0L else (tx - lastTx).coerceAtLeast(0)
+                lastRx = rx; lastTx = tx
+                runOnUiThread {
+                    if (tunnelUp && ::downloadStat.isInitialized) {
+                        downloadStat.text = rate(down)
+                        uploadStat.text = rate(up)
+                        totalStat.text = String.format(Locale.US, "%.2f MB", (rx + tx) / 1048576.0)
+                    }
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+    private fun rate(bytes: Long): String {
+        val kb = bytes / 1024.0
+        return if (kb >= 1024) String.format(Locale.US, "%.2f MB/s", kb / 1024.0) else String.format(Locale.US, "%.1f KB/s", kb)
+    }
+
 }
