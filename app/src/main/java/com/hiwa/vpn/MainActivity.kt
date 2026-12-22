@@ -203,12 +203,24 @@ class MainActivity : Activity() {
         val favorites = Button(this).apply {
             text = "⭐  سرورهای محبوب  ›"; isAllCaps = false; textSize = 13f
             setTextColor(Color.WHITE); background = rounded(panel, Color.rgb(38, 60, 104), 18f)
-            setOnClickListener { Toast.makeText(this@MainActivity, "هنوز سروری به علاقه‌مندی‌ها اضافه نشده است", Toast.LENGTH_SHORT).show() }
+            setOnClickListener {
+                try {
+                    val bytes = openFileInput("hiwa-wireguard.conf").use { it.readBytes() }
+                    openFileOutput("hiwa-favorite.conf", MODE_PRIVATE).use { it.write(bytes) }
+                    Toast.makeText(this@MainActivity, "کانفیگ فعلی ذخیره شد؛ برای اتصال دکمه اصلی را بزنید", Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "ابتدا کانفیگ معتبر وارد کنید", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         val history = Button(this).apply {
             text = "◷  تاریخچه اخیر  ›"; isAllCaps = false; textSize = 13f
             setTextColor(Color.WHITE); background = rounded(panel, Color.rgb(38, 60, 104), 18f)
-            setOnClickListener { Toast.makeText(this@MainActivity, "تاریخچه اتصال هنوز خالی است", Toast.LENGTH_SHORT).show() }
+            setOnClickListener {
+                val stamp = prefs.getLong("last_connected_at", 0L)
+                val message = if (stamp == 0L) "هنوز اتصالی ثبت نشده است" else "آخرین اتصال: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(stamp))
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
         }
         shortcuts.addView(favorites, LinearLayout.LayoutParams(0, 62, 1f).apply { marginEnd = 6 })
         shortcuts.addView(history, LinearLayout.LayoutParams(0, 62, 1f).apply { marginStart = 6 })
@@ -419,6 +431,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 backend.setState(tunnel, Tunnel.State.UP, selected)
+                prefs.edit().putLong("last_connected_at", System.currentTimeMillis()).apply()
                 monitorInitialHandshake(session)
             } catch (e: Exception) {
                 runOnUiThread { showError(e) }
